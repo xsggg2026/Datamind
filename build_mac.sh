@@ -21,12 +21,14 @@ APP_NAME="DataMind"
 BUNDLE_ID="com.datamind.datamind"
 MIN_MACOS="11.0"
 
-VERSION="${1:-}"
-if [ -z "$VERSION" ]; then
-  VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
+VERSION_INPUT="${1:-}"
+if [ -z "$VERSION_INPUT" ]; then
+  VERSION_INPUT="$(git describe --tags --abbrev=0 2>/dev/null || echo v1.0.0)"
 fi
-VERSION="${VERSION:-1.0.0}"
-VERSION="${VERSION#v}"
+# Bundle metadata wants a numeric version; artifact names keep the "v" prefix
+# so they match the tag and the names used in the README / release notes.
+VERSION_PLAIN="${VERSION_INPUT#v}"
+VERSION_TAG="v${VERSION_PLAIN}"
 
 ARCH="$(uname -m)"
 case "$ARCH" in
@@ -35,10 +37,10 @@ case "$ARCH" in
   *) echo "Unsupported macOS architecture: $ARCH" >&2; exit 1 ;;
 esac
 
-ZIP_NAME="DataMind-${VERSION}-macos-${ARCH}.zip"
-DMG_NAME="DataMind-${VERSION}-macos-${ARCH}.dmg"
+ZIP_NAME="DataMind-${VERSION_TAG}-macos-${ARCH}.zip"
+DMG_NAME="DataMind-${VERSION_TAG}-macos-${ARCH}.dmg"
 
-echo "==> Building ${APP_NAME} ${VERSION} for macOS ${ARCH}"
+echo "==> Building ${APP_NAME} ${VERSION_PLAIN} for macOS ${ARCH}"
 
 rm -rf build dist
 mkdir -p build
@@ -90,8 +92,8 @@ plist_set() {
 }
 
 plist_set CFBundleIdentifier "$BUNDLE_ID"
-plist_set CFBundleShortVersionString "$VERSION"
-plist_set CFBundleVersion "$VERSION"
+plist_set CFBundleShortVersionString "$VERSION_PLAIN"
+plist_set CFBundleVersion "$VERSION_PLAIN"
 plist_set CFBundleName "$APP_NAME"
 plist_set LSMinimumSystemVersion "$MIN_MACOS"
 plist_set NSHumanReadableCopyright "MIT licensed. Report issues on GitHub."
@@ -105,12 +107,12 @@ codesign --force --deep --sign "$IDENTITY" --timestamp=none "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 # --- Zip: app bundle + Chinese user guide ------------------------------------
-ZIP_STAGE="dist/${APP_NAME}-${VERSION}-macos-${ARCH}"
+ZIP_STAGE="dist/${APP_NAME}-${VERSION_TAG}-macos-${ARCH}"
 rm -rf "$ZIP_STAGE"
 mkdir -p "$ZIP_STAGE"
 ditto "$APP" "$ZIP_STAGE/${APP_NAME}.app"
 cp USER_GUIDE_MAC.txt "$ZIP_STAGE/USER_GUIDE.txt"
-(cd dist && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}-${VERSION}-macos-${ARCH}" "$ZIP_NAME")
+(cd dist && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}-${VERSION_TAG}-macos-${ARCH}" "$ZIP_NAME")
 
 # --- DMG: classic drag-to-Applications installer ------------------------------
 DMG_STAGE="build/dmg"
@@ -119,7 +121,7 @@ mkdir -p "$DMG_STAGE"
 ditto "$APP" "$DMG_STAGE/${APP_NAME}.app"
 cp USER_GUIDE_MAC.txt "$DMG_STAGE/USER_GUIDE.txt"
 ln -s /Applications "$DMG_STAGE/Applications"
-hdiutil create -volname "${APP_NAME} ${VERSION}" \
+hdiutil create -volname "${APP_NAME} ${VERSION_PLAIN}" \
   -srcfolder "$DMG_STAGE" -ov -format UDZO "dist/${DMG_NAME}" >/dev/null
 
 # --- Report -------------------------------------------------------------------
