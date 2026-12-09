@@ -26,7 +26,17 @@
 
 从 [Releases](../../releases) 下载 `DataMind-vX.X.X-windows-x64.zip`，解压后**双击 `DataMind.exe`**——浏览器会自动打开分析页面（若未自动打开，访问 `http://127.0.0.1:8787`）。详细图文步骤、常见问题见压缩包内的《使用说明.txt》。分析结果保存在 exe 同级的 `output/web_runs/` 目录。
 
-### 方式二：从源码运行
+### 方式二：下载 macOS 版（Apple 芯片 Mac）
+
+从 [Releases](../../releases) 下载 **`DataMind-vX.X.X-macos-arm64.dmg`**（推荐，双击后把 DataMind 拖进"应用程序"），或用 `.zip` 版解压后手动拖进"应用程序"。
+
+- 仅支持 **Apple 芯片（M1/M2/M3/M4）**；Intel Mac 请用「手机/服务器」那一节的浏览器方式访问
+- 首次打开会被 macOS 拦截一次（未做付费开发者签名），按压缩包内 `USER_GUIDE.txt` 里的两种提示对号处理即可：**系统设置 → 隐私与安全性 → 仍要打开**，或终端执行 `sudo xattr -rd com.apple.quarantine /Applications/DataMind.app`
+- 分析记录保存在 `~/DataMind/`，删除软件不会丢
+
+从源码自行构建 macOS App：`./build_mac.sh v1.1.2`（产出 `dist/DataMind-*-macos-arm64.dmg` 与 `.zip`）。
+
+### 方式三：从源码运行
 
 要求 Python 3.11+。
 
@@ -91,6 +101,14 @@ build_exe.bat
 
 产物：`dist/DataMind.exe`（单文件，内嵌模板与静态资源，输出目录定位在 exe 同级）。
 
+## 打包 macOS App
+
+```bash
+./build_mac.sh v1.1.2      # 参数可选，默认取最近一次 git tag
+```
+
+产物：`dist/DataMind-v1.1.2-macos-arm64.dmg` + `.zip`（内含 `DataMind.app` 与中文 `USER_GUIDE.txt`）。脚本会做版本号/bundle id 注入、App 图标生成和 ad-hoc 签名校验；首次启动仍需用户在系统设置里放行一次（见使用说明）。
+
 ## 发版流程
 
 推送 `v*` 格式的 tag（如 `v1.0.0`）后，GitHub Actions 自动：跑全量测试 → PyInstaller 构建 Windows x64 exe → 创建 Release 并附上 exe。详见 `.github/workflows/release.yml`。
@@ -101,7 +119,8 @@ build_exe.bat
 app.py                    CLI 入口
 web_portal.py             Web 门户入口（Flask）
 web_app.py                桌面 UI 入口（Tkinter）
-build_exe.bat             PyInstaller 打包脚本
+build_exe.bat             PyInstaller 打包脚本（Windows）
+build_mac.sh              PyInstaller 打包脚本（macOS，产出 .app/.dmg/.zip）
 src/datamind/
   pipeline.py             端到端编排
   xbrl_parser.py          XBRL 解析（contextRef 维度拆分 A/C 份额）

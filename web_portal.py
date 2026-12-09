@@ -608,7 +608,10 @@ def create_app() -> Flask:
 
 if __name__ == "__main__":
     import argparse
+    import socket
+    import subprocess
     import threading
+    import traceback
     import webbrowser
 
     parser = argparse.ArgumentParser(description="DataMind web portal")
@@ -623,16 +626,54 @@ if __name__ == "__main__":
         action="store_true",
         help="Do not auto-open the browser on startup",
     )
-    args = parser.parse_args()
+    # Finder may hand a macOS .app the legacy "-psn_0_123456" process-serial arg.
+    argv = [a for a in sys.argv[1:] if not a.startswith("-psn_")]
+    args = parser.parse_args(argv)
+
+    portal_url = f"http://127.0.0.1:{args.port}"
+    local_bind = args.host in ("127.0.0.1", "localhost")
+
+    def open_browser() -> None:
+        webbrowser.open(portal_url)
+
+    # A second double-click (very common on macOS, where there is no console to
+    # explain the "address already in use" error) should reuse the running app.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.5)
+        already_running = probe.connect_ex(("127.0.0.1", args.port)) == 0
+    if already_running:
+        if local_bind and not args.no_browser:
+            open_browser()
+        print(f"\n  DataMind 已在运行：{portal_url}\n")
+        raise SystemExit(0)
+
     app = create_app()
 
-    if not args.no_browser and args.host in ("127.0.0.1", "localhost"):
-        threading.Timer(
-            1.5,
-            webbrowser.open,
-            args=[f"http://127.0.0.1:{args.port}"],
-        ).start()
+    if not args.no_browser and local_bind:
+        threading.Timer(1.5, open_browser).start()
 
-    print(f"\n  DataMind 已启动：http://127.0.0.1:{args.port}")
+    print(f"\n  DataMind 已启动：{portal_url}")
     print("  使用期间请保持本窗口开启；关闭窗口即退出程序。\n")
-    app.run(host=args.host, port=args.port, debug=False)
+
+    try:
+        app.run(host=args.host, port=args.port, debug=False)
+    except Exception:
+        # Windowed app bundles (macOS .app, Windows --noconsole) have nowhere to
+        # print, so persist the traceback where the user can find it.
+        crash_log = BASE_DIR / "DataMind-crash.log"
+        detail = traceback.format_exc()
+        try:
+            crash_log.parent.mkdir(parents=True, exist_ok=True)
+            crash_log.write_text(detail, encoding="utf-8")
+        except OSError:
+            pass
+        if sys.platform == "darwin":
+            try:
+                message = f'DataMind 启动失败，详情见 {crash_log}'
+                subprocess.run(
+                    ["osascript", "-e", f'display alert "DataMind" message "{message}"'],
+                    check=False,
+                )
+            except OSError:
+                pass
+        raise
